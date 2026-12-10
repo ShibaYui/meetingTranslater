@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Export a saved transcript (.jsonl) to the plain-text layout the terminal shows while running:
 
-    [01:43:28] They came to the judgment that they would like to
-    → 他們做出判斷，表示他們希望
+    [20:15:02] In today's video we are going to look at how a GPU schedules work.
+    → 今天的影片我們要來看 GPU 是怎麼排程工作的。
        seg 2.8s · asr 0.5s · 翻譯 0.6s (首字 0.2s)
 
     python3 tools/export_transcript.py transcripts/20260101-0900.jsonl            # writes transcripts/20260101-0900.txt

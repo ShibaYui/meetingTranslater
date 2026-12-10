@@ -14,10 +14,10 @@
 
 ## 特色
 
-- **全程離線、私密**：語音辨識與翻譯都在本機，不經過任何雲端服務。
+- **全程離線、私密**：語音辨識、翻譯與會後摘要都在本機，不經過任何雲端服務。
 - **延遲低**：一句話說完後約 2 到 4 秒出現中文；中文逐字浮現，不必等整句。
 - **置頂浮動字幕**：瀏覽器頁面一鍵開成永遠在最上層的小視窗，拖到會議畫面上方。
-- **逐字稿自動存檔**：英文原文加中文翻譯，`.txt`（與終端機畫面相同的排版）與 `.jsonl` 各一份，會後可丟給 LLM 做摘要。
+- **逐字稿自動存檔**：英文原文加中文翻譯，`.txt`（與終端機畫面相同的排版）與 `.jsonl` 各一份，會後可用本機模型產生摘要。
 - **詞彙表**：會前加入專案名、人名、縮寫，辨識更準、譯法一致。
 - **零 Python 依賴**：`live_subs.py` 只用標準函式庫，不用裝任何 pip 套件。
 
@@ -29,7 +29,7 @@
 | [Homebrew](https://brew.sh) | 安裝下列工具 |
 | ffmpeg | 讀取音訊裝置並轉成 16 kHz 單聲道 |
 | whisper.cpp | 提供 `whisper-server`，語音辨識 |
-| [Ollama](https://ollama.com) | 跑翻譯用的 LLM |
+| [Ollama](https://ollama.com) | 跑翻譯與會後摘要用的 LLM |
 | BlackHole 2ch | 虛擬音訊裝置，把系統聲音複製一份給程式 |
 | Google Chrome（選用） | 置頂浮動字幕用到 Chrome 116 以上的 Document Picture-in-Picture |
 
@@ -42,7 +42,7 @@ brew install --cask ollama blackhole-2ch      # BlackHole 安裝時會要求管�
 git clone https://github.com/ShibaYui/meetingTranslater.git
 cd meetingTranslater
 ./models/download.sh                          # whisper large-v3-turbo，1.6 GB（或 ./models/download.sh q5_0 抓 574 MB 版）
-ollama pull qwen3:8b                          # 翻譯模型；可換成任何你偏好的模型
+ollama pull qwen3:8b                          # 翻譯與摘要用的模型；可換成任何你偏好的模型
 
 cp config.env.example config.env              # 想換模型或 port 時編輯它
 cp glossary.example.txt glossary.txt          # 會議詞彙表，依每場會議修改
@@ -120,7 +120,13 @@ python3 live_subs.py --help       # 全部參數
 ./summarize.sh transcripts/20260101-0900.txt
 ```
 
-用 [Claude Code](https://claude.com/claude-code) 的非互動模式讀逐字稿，依 `prompts/summarize.txt` 產出重點、決策、待辦、未定案問題與「辨識可疑段落」，寫到同名 `-summary.md`。沒有 Claude Code 的話，把 `prompts/summarize.txt` 與逐字稿貼給任何 LLM 即可。
+用本機的 Ollama 模型讀逐字稿，逐字稿不會離開你的電腦。依 `prompts/summarize.txt` 產出重點、決策、待辦、未定案問題與「辨識可疑段落」，寫到同名 `-summary.md`；已有同名摘要時，舊檔先改名成 `-summary.md.bak`。
+
+- **模型**：預設沿用翻譯用的 `OLLAMA_MODEL`；想用不同的模型，在 `config.env` 設 `SUMMARY_MODEL`，或臨時加 `--model 模型名`。
+- **長逐字稿**：放得進模型的上下文視窗（預設 32768 tokens）就一次處理；太長（例如幾小時的會議）會自動切段，每段先整理成帶時間戳的筆記，再合併成摘要。加 `--plan` 只顯示會怎麼處理、不呼叫模型：`./summarize.sh transcripts/20260101-0900.txt --plan`。
+- **視窗與記憶體**：記憶體夠的話，在 `config.env` 設 `SUMMARY_NUM_CTX=65536`，一個半小時內的會議就能一次處理，品質比分段好。開發機實測（Qwen 27B 4-bit）模型約 15.6 GB，24K token 的逐字稿一次處理時總共約 21 GB。
+- **耗時**：開發機（Apple Silicon、48 GB）讀入逐字稿約每秒 500 個 token，輸出約每秒 17 個 token；一小時的會議一次處理約 3 到 6 分鐘，需要分段時每段再多約 1 到 2 分鐘。終端機會印出進度。
+- **品質**：本機模型比雲端大模型容易漏掉細節或寫錯數字，待辦、數字與人名請對照逐字稿確認。
 
 ## 翻譯模型怎麼選（實測）
 
@@ -183,6 +189,8 @@ OLLAMA_MODEL=translategemma:12b ./run.sh start    # ollama pull translategemma:1
 | 兩個人連著講被黏成一段 | 減小 `--soft-cut-s` |
 | 想換辨識模型 | 在 `config.env` 設 `WHISPER_MODEL=models/ggml-large-v3-turbo-q5_0.bin` |
 | whisper-server 起不來 | 看 `logs/whisper-server.log`；`./run.sh stop` 後重試 |
+| `./summarize.sh` 印 `Cannot reach Ollama` 或 `Model ... is not installed` | 打開 Ollama App；`ollama pull 模型名`，或在 `config.env` 設 `SUMMARY_MODEL` |
+| 摘要很久才跑完，或印出 `filled the whole context window` | 先用 `--plan` 看一次處理還是分幾段；記憶體夠就加大 `SUMMARY_NUM_CTX`，想快一點用 `--model` 換小模型；出現警告時務必加大視窗或加 `--chunk-tokens` |
 
 ## 專案結構
 
@@ -195,7 +203,7 @@ OLLAMA_MODEL=translategemma:12b ./run.sh start    # ollama pull translategemma:1
 | `models/Modelfile.hy-mt2-*` | Hy-MT2 翻譯模型的 Ollama Modelfile（修正過的對話模板） |
 | `tools/create-multi-output.swift` | 一鍵建立「喇叭 + BlackHole」多重輸出裝置並設為預設輸出 |
 | `tools/export_transcript.py` | 把 `.jsonl` 逐字稿轉成終端機排版的 `.txt` |
-| `summarize.sh`、`prompts/summarize.txt` | 會後摘要 |
+| `summarize.sh`、`tools/summarize_local.py`、`prompts/summarize.txt` | 會後摘要：用本機 Ollama 模型，長逐字稿自動分段 |
 | `config.env.example` | 設定範例（模型、port） |
 | `glossary.example.txt` | 詞彙表範例 |
 
