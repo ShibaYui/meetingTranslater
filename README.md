@@ -14,7 +14,7 @@
 
 ## 特色
 
-- **全程離線、私密**：語音辨識、翻譯與會後摘要都在本機，不經過任何雲端服務。
+- **全程離線、私密**：語音辨識、翻譯與會後摘要都在本機，不經過任何雲端服務。前提是使用下載到本機的模型，見「安裝」的說明。
 - **延遲低**：一句話說完後約 2 到 4 秒出現中文；中文逐字浮現，不必等整句。
 - **置頂浮動字幕**：瀏覽器頁面一鍵開成永遠在最上層的小視窗，拖到會議畫面上方。
 - **逐字稿自動存檔**：英文原文加中文翻譯，`.txt`（與終端機畫面相同的排版）與 `.jsonl` 各一份，會後可用本機模型產生摘要。
@@ -49,6 +49,11 @@ cp glossary.example.txt glossary.txt          # 會議詞彙表，依每場會�
 ```
 
 翻譯模型可以是一般的對話 LLM（如 `qwen3:8b`），也可以是翻譯專用模型（Hy-MT2、TranslateGemma），後者小很多也快很多；實測比較與切換方式見下方「翻譯模型怎麼選」。Qwen3 系列的思考模式程式會自動關閉。
+
+**要讓會議內容留在本機，請使用下載到這台電腦的模型。** 程式把聲音送給 `whisper-server`、把文字送給 `OLLAMA_URL` 指定的 Ollama，預設都在本機（`127.0.0.1`），但不會檢查模型實際在哪裡執行。以下兩種設定會讓會議內容離開你的電腦：
+
+- `OLLAMA_MODEL` 或 `SUMMARY_MODEL` 選了 Ollama 的雲端模型（名稱帶 `cloud`，例如 `gpt-oss:120b-cloud`）。
+- `OLLAMA_URL` 或 `--whisper-url` 指到別台機器。
 
 ## 一次性音訊設定
 
@@ -192,6 +197,12 @@ OLLAMA_MODEL=translategemma:12b ./run.sh start    # ollama pull translategemma:1
 | `./summarize.sh` 印 `Cannot reach Ollama` 或 `Model ... is not installed` | 打開 Ollama App；`ollama pull 模型名`，或在 `config.env` 設 `SUMMARY_MODEL` |
 | 摘要很久才跑完，或印出 `filled the whole context window` | 先用 `--plan` 看一次處理還是分幾段；記憶體夠就加大 `SUMMARY_NUM_CTX`，想快一點用 `--model` 換小模型；出現警告時務必加大視窗或加 `--chunk-tokens` |
 
+## 已知限制
+
+- **只支援 macOS**：擷取聲音靠 BlackHole 與 ffmpeg 的 AVFoundation，多重輸出裝置工具用 Swift 呼叫 Core Audio，`./run.sh test` 用系統的 `say` 合成語音。
+- **只做英文翻繁體中文**：語音辨識固定為英文，翻譯提示詞固定輸出台灣用語的繁體中文，沒有切換語言的選項。
+- **只在一台機器上驗證過**：開發與實測都在同一台 Apple Silicon Mac（macOS 26、48 GB 記憶體）；Intel Mac、其他 macOS 版本與記憶體較小的機器沒有實際測過。
+
 ## 專案結構
 
 | 檔案 | 說明 |
@@ -214,6 +225,16 @@ OLLAMA_MODEL=translategemma:12b ./run.sh start    # ollama pull translategemma:1
 3. **辨識**：每句以 WAV 送到 `whisper-server`，過濾 `no_speech_prob` 偏高的片段與常見幻覺句（如 "Thank you."）。
 4. **翻譯**：以串流方式呼叫 Ollama `/api/chat`，system prompt 要求台灣用語繁體中文並保留專有名詞；前一句的對照一併提供以維持上下文。
 5. **顯示**：終端機即時列印；同時以 Server-Sent Events 推送到瀏覽器頁面；每句寫入逐字稿。
+
+## 回報問題
+
+請到 [GitHub Issues](https://github.com/ShibaYui/meetingTranslater/issues) 開一則 issue，並附上：
+
+- macOS 版本與機型（Apple Silicon 或 Intel、記憶體大小）。
+- 使用的模型：`config.env` 裡的 `OLLAMA_MODEL`、`SUMMARY_MODEL` 與 whisper 模型檔名。
+- 執行的指令，以及終端機或 `logs/whisper-server.log` 的相關訊息。
+
+請不要貼上真實會議的逐字稿、摘要或錄音。需要重現問題時，用 `./run.sh test` 的合成語音，或自己編幾句話代替。
 
 ## 授權
 
